@@ -34,7 +34,17 @@ export interface TokenHolding {
   color: string;
   sparkline: number[];
   priceHistory?: PriceHistoryEntry[];
-  category?: 'layer1' | 'stable' | 'defi' | 'memecoin' | 'stock';
+  category?:
+    | 'layer1'
+    | 'layer2'
+    | 'stable'
+    | 'defi'
+    | 'memecoin'
+    | 'ai'
+    | 'privacy'
+    | 'gaming'
+    | 'emoney'
+    | 'stock';
 }
 
 export type TransactionType = 'receive' | 'send' | 'swap' | 'buy' | 'sell' | 'hype';
@@ -65,6 +75,18 @@ export type WalletUiStyle =
   | 'mt5'
   | 'okx';
 
+export type VirtualCardSkin = 'plasma' | 'platinum' | 'obsidian' | 'emerald' | 'gold';
+
+export interface VirtualCardState {
+  activated: boolean;
+  pin: string;
+  frozen: boolean;
+  skin: VirtualCardSkin;
+  cardNumber: string;
+  expiry: string;
+  cvv: string;
+}
+
 export interface WalletProfile {
   name: string;
   address: string;
@@ -80,6 +102,7 @@ export interface WalletProfile {
   biometricLockEnabled?: boolean;
   biometricMethod?: 'faceid' | 'fingerprint';
   uiStyle?: WalletUiStyle;
+  virtualCard?: VirtualCardState;
 }
 
 export interface PriceAlert {

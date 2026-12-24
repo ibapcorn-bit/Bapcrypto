@@ -146,9 +146,15 @@ export function generateDailyMarketHype(
   variation = 0
 ): DailyMarketHype {
   const dateKey = getTodayDateKey(date);
-  const candidates = holdings.filter(
-    (h) => h.symbol.toUpperCase() !== 'USDC' && h.symbol.toUpperCase() !== 'USDT'
-  );
+  const candidates = holdings.filter((h) => {
+    const upper = h.symbol.toUpperCase();
+    return (
+      upper !== 'USDC' &&
+      upper !== 'USDT' &&
+      h.category !== 'stable' &&
+      h.category !== 'emoney'
+    );
+  });
   const pool = candidates.length > 0 ? candidates : holdings;
   const seed = hashSeed(`${dateKey}-hype-${variation}`);
 
@@ -203,7 +209,14 @@ export function applyDailyMarketHype(
 
   const nextHoldings = prev.holdings.map((h, idx) => {
     const upper = h.symbol.toUpperCase();
-    if (upper === 'USDC' || upper === 'USDT') return h;
+    if (
+      upper === 'USDC' ||
+      upper === 'USDT' ||
+      h.category === 'stable' ||
+      h.category === 'emoney'
+    ) {
+      return h;
+    }
 
     const isTarget = upper === hype.targetSymbol.toUpperCase();
     const ripplePct = isTarget

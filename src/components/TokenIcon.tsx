@@ -58,6 +58,34 @@ const TOKEN_LOGOS: Record<string, LogoEntry> = {
   BRETT: { src: '/assets/coins/brett.jpg' },
 };
 
+const SPECIAL_GLYPHS: Record<string, string> = {
+  PPUSD: 'P$',
+  CASH: '$',
+  VENMO: 'V',
+  WISE: 'W',
+  REV: 'R',
+  STRP: 'S',
+  ALIPAY: '¥',
+  WECHAT: '¥',
+  ECNY: 'e¥',
+  DEUR: 'e€',
+  EURC: '€',
+  PYUSD: 'P$',
+  DAI: '◈',
+  PAXG: 'Au',
+  XAUT: 'Au',
+  TGSTAR: '★',
+  ROBUX: 'R$',
+  VBUCK: 'V$',
+  STEAM: 'ST',
+  XMR: 'ɱ',
+  ZEC: 'ⓩ',
+  BCH: '₿',
+  XLM: '✦',
+  PI: 'π',
+  S: 'S',
+};
+
 export const TokenIcon: React.FC<TokenIconProps> = ({ symbol, color, size = 40 }) => {
   const sym = symbol.toUpperCase().trim();
   const logo = TOKEN_LOGOS[sym];
@@ -92,13 +120,34 @@ export const TokenIcon: React.FC<TokenIconProps> = ({ symbol, color, size = 40 }
     );
   }
 
+  const glyph = SPECIAL_GLYPHS[sym] || sym.slice(0, sym.length >= 4 ? 4 : 3) || '?';
+  const fontScale =
+    glyph.length <= 1
+      ? 0.48
+      : glyph.length === 2
+      ? 0.38
+      : glyph.length === 3
+      ? 0.32
+      : 0.25;
+  const baseColor = color || '#3B82F6';
+  const useDarkText = sym === 'WISE' || sym === 'EGLD' || sym === 'RUNE' || sym === 'KAS';
+
   return (
     <div
-      style={{ width: size, height: size, backgroundColor: color || '#3B82F6' }}
-      className="rounded-full flex items-center justify-center shrink-0 text-white font-bold tracking-tight shadow-sm"
+      style={{
+        width: size,
+        height: size,
+        background: `radial-gradient(circle at 28% 24%, rgba(255,255,255,0.28), transparent 55%), ${baseColor}`,
+      }}
+      className={`rounded-full flex items-center justify-center shrink-0 font-bold tracking-tight shadow-sm ring-1 ring-black/10 dark:ring-white/15 relative ${
+        useDarkText ? 'text-slate-950' : 'text-white'
+      }`}
     >
-      <span style={{ fontSize: Math.round(size * 0.34) }}>
-        {sym.slice(0, 3) || '?'}
+      <span
+        className="leading-none select-none"
+        style={{ fontSize: Math.max(9, Math.round(size * fontScale)) }}
+      >
+        {glyph}
       </span>
     </div>
   );

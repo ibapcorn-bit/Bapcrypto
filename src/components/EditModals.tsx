@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlertCircle,
   Trash2,
   Copy,
   Check,
@@ -14,6 +16,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   RotateCcw,
+  Sparkles,
   Sun,
   Moon,
   Search,
@@ -387,7 +390,19 @@ export const TokenEditModal: React.FC<TokenEditModalProps> = ({
   const [change24hPct, setChange24hPct] = useState('12.5');
   const [color, setColor] = useState('#10B981');
   const [priceHistory, setPriceHistory] = useState<PriceHistoryEntry[]>([]);
-  const [templateCat, setTemplateCat] = useState<'all' | 'layer1' | 'defi' | 'memecoin'>('all');
+  const [templateCat, setTemplateCat] = useState<
+    | 'all'
+    | 'layer1'
+    | 'layer2'
+    | 'defi'
+    | 'stable'
+    | 'emoney'
+    | 'ai'
+    | 'privacy'
+    | 'gaming'
+    | 'memecoin'
+    | 'stock'
+  >('all');
   const [templateSearch, setTemplateSearch] = useState('');
   const wasOpenRef = useRef(false);
   const lastTokenIdRef = useRef<string | null>(null);
@@ -434,9 +449,13 @@ export const TokenEditModal: React.FC<TokenEditModalProps> = ({
     nextChange: number
   ): TokenHolding => {
     const cleanSymbol = symbol.trim().toUpperCase() || 'TOKEN';
+    const matchedTemplate = CRYPTO_TEMPLATES.find(
+      (t) => t.symbol.toUpperCase() === cleanSymbol
+    );
     const isMeme =
       token?.category === 'memecoin' ||
-      MEMECOIN_TEMPLATES.some((m) => m.symbol === cleanSymbol);
+      MEMECOIN_TEMPLATES.some((m) => m.symbol === cleanSymbol) ||
+      matchedTemplate?.category === 'memecoin';
     const nextSparkline =
       nextHistory.length > 0
         ? sparklineFromHistory(nextHistory, nextPrice)
@@ -456,7 +475,7 @@ export const TokenEditModal: React.FC<TokenEditModalProps> = ({
         ? 'memecoin'
         : cleanSymbol === 'NVDA' || cleanSymbol === 'NVDAX'
         ? 'stock'
-        : token?.category,
+        : token?.category || matchedTemplate?.category,
     };
   };
 
@@ -515,24 +534,31 @@ export const TokenEditModal: React.FC<TokenEditModalProps> = ({
       <form onSubmit={handleSubmit} className="space-y-4">
         {isNew && (
           <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="space-y-1.5">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Quick Add Crypto
+                Quick Add Online Money ({CRYPTO_TEMPLATES.length})
               </p>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
                 {(
                   [
                     { id: 'all', label: 'All' },
                     { id: 'layer1', label: 'L1' },
+                    { id: 'layer2', label: 'L2' },
                     { id: 'defi', label: 'DeFi' },
+                    { id: 'stable', label: 'Stables' },
+                    { id: 'emoney', label: 'E-Money' },
+                    { id: 'ai', label: 'AI' },
+                    { id: 'privacy', label: 'Privacy' },
+                    { id: 'gaming', label: 'Gaming' },
                     { id: 'memecoin', label: 'Memes' },
+                    { id: 'stock', label: 'Stocks' },
                   ] as const
                 ).map((c) => (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => setTemplateCat(c.id)}
-                    className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 whitespace-nowrap transition-colors ${
                       templateCat === c.id
                         ? 'bg-blue-600 text-white'
                         : 'bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400'
@@ -1121,6 +1147,7 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [simSymbol, setSimSymbol] = useState(holdings[0]?.symbol || 'ETH');
   const [simAmount, setSimAmount] = useState('5');
+  const [depositBtnError, setDepositBtnError] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(Boolean(open && initialScannerOpen));
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
@@ -1440,43 +1467,163 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
             </div>
           </div>
 
-          <div className="w-full pt-3 border-t border-slate-100 dark:border-slate-800 text-left space-y-2.5">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Simulate Incoming Deposit
-            </p>
-            <div className="flex gap-2">
-              <select
-                value={simSymbol}
-                onChange={(e) => setSimSymbol(e.target.value)}
-                className="h-11 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
-              >
-                {holdings.map((h) => (
-                  <option key={h.id} value={h.symbol}>
-                    {h.symbol}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                step="any"
-                value={simAmount}
-                onChange={(e) => setSimAmount(e.target.value)}
-                className="flex-1 h-11 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono tabular-nums"
-                placeholder="Amount"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  onSimulateDeposit(simSymbol, parseFloat(simAmount) || 0, 'External Wallet');
-                  onClose();
-                }}
-                className="h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center gap-1.5 shrink-0"
-              >
-                <ArrowDownLeft className="w-4 h-4" />
-                Credit
-              </button>
-            </div>
-          </div>
+          {/* Add Money Coin Carousel (plasma-add-money-sheet-coin-carousel-animation) */}
+          {(() => {
+            const activeCoin =
+              holdings.find((h) => h.symbol === simSymbol) || holdings[0];
+            const parsedDeposit = parseFloat(simAmount) || 0;
+            const estUsd = parsedDeposit * (activeCoin?.priceUsd || 0);
+            const quickUsdPresets = [250, 1000, 5000, 25000];
+
+            return (
+              <div className="w-full pt-3 border-t border-slate-100 dark:border-slate-800 text-left space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-violet-500" />
+                    Add Money · Deposit Asset
+                  </p>
+                  <AnimatePresence mode="wait">
+                    <motion.span
+                      key={activeCoin?.symbol || 'USD'}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.16 }}
+                      className="text-xs font-mono font-semibold text-emerald-500 tabular-nums"
+                    >
+                      ≈ {formatUsd(estUsd)}
+                    </motion.span>
+                  </AnimatePresence>
+                </div>
+
+                {/* Horizontal Plasma Coin Carousel */}
+                <div className="relative flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1.5 px-0.5">
+                  {holdings.map((h) => {
+                    const selected = h.symbol === (activeCoin?.symbol || simSymbol);
+                    return (
+                      <motion.button
+                        key={h.id}
+                        type="button"
+                        onClick={() => {
+                          setSimSymbol(h.symbol);
+                          setDepositBtnError(false);
+                        }}
+                        animate={{
+                          scale: selected ? 1.04 : 0.94,
+                          opacity: selected ? 1 : 0.76,
+                        }}
+                        whileTap={{ scale: 0.91 }}
+                        transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+                        className={`relative min-w-[92px] p-2.5 rounded-2xl border flex flex-col items-center gap-1.5 shrink-0 transition-colors ${
+                          selected
+                            ? 'bg-gradient-to-br from-indigo-500/15 via-violet-500/15 to-fuchsia-500/15 border-violet-500/70 shadow-md shadow-violet-500/10'
+                            : 'bg-slate-100/80 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/70 hover:opacity-100'
+                        }`}
+                      >
+                        {selected && (
+                          <motion.span
+                            layoutId="add-money-carousel-ring"
+                            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                            className="pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-violet-500/60"
+                          />
+                        )}
+                        <TokenIcon symbol={h.symbol} color={h.color} size={30} />
+                        <div className="text-center leading-tight">
+                          <p className="text-xs font-bold">{h.symbol}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                            {formatUsd(h.priceUsd)}
+                          </p>
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+
+                {/* Quick USD Presets mapped to selected coin */}
+                <div className="grid grid-cols-4 gap-1.5">
+                  {quickUsdPresets.map((usdPreset) => {
+                    const coinPrice = activeCoin?.priceUsd || 1;
+                    const tokenQty =
+                      coinPrice > 0
+                        ? Number((usdPreset / coinPrice).toFixed(coinPrice >= 100 ? 4 : 2))
+                        : usdPreset;
+                    return (
+                      <button
+                        key={usdPreset}
+                        type="button"
+                        onClick={() => {
+                          setSimAmount(String(tokenQty));
+                          setDepositBtnError(false);
+                        }}
+                        className="h-8 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-violet-500/15 hover:text-violet-500 text-[11px] font-semibold tabular-nums transition-colors"
+                      >
+                        +${usdPreset >= 1000 ? `${usdPreset / 1000}k` : usdPreset}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    step="any"
+                    value={simAmount}
+                    onChange={(e) => {
+                      setSimAmount(e.target.value);
+                      setDepositBtnError(false);
+                    }}
+                    className={`flex-1 h-11 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border text-sm font-mono tabular-nums focus:outline-none focus:ring-2 ${
+                      depositBtnError
+                        ? 'border-rose-500 focus:ring-rose-500'
+                        : 'border-slate-200 dark:border-slate-700 focus:ring-violet-500'
+                    }`}
+                    placeholder="Amount"
+                  />
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    animate={
+                      depositBtnError
+                        ? { x: [0, -8, 8, -5, 5, 0] }
+                        : { x: 0 }
+                    }
+                    transition={{ duration: 0.34, ease: 'easeOut' }}
+                    onClick={() => {
+                      const amt = parseFloat(simAmount) || 0;
+                      if (amt <= 0) {
+                        setDepositBtnError(true);
+                        setTimeout(() => setDepositBtnError(false), 1300);
+                        return;
+                      }
+                      onSimulateDeposit(
+                        activeCoin?.symbol || simSymbol,
+                        amt,
+                        'External Wallet'
+                      );
+                      onClose();
+                    }}
+                    className={`h-11 px-4 rounded-xl text-white text-sm font-semibold flex items-center gap-1.5 shrink-0 shadow-md transition-all duration-300 ${
+                      depositBtnError
+                        ? 'bg-gradient-to-r from-rose-600 via-red-600 to-orange-600 shadow-rose-500/25'
+                        : 'bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:opacity-95 shadow-emerald-500/25'
+                    }`}
+                  >
+                    {depositBtnError ? (
+                      <>
+                        <AlertCircle className="w-4 h-4" />
+                        <span>Invalid</span>
+                      </>
+                    ) : (
+                      <>
+                        <ArrowDownLeft className="w-4 h-4" />
+                        <span>Add {activeCoin?.symbol || simSymbol}</span>
+                      </>
+                    )}
+                  </motion.button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </BottomSheet>
 
@@ -1700,6 +1847,9 @@ export const SendBuyModal: React.FC<SendBuyModalProps> = ({
   const [symbol, setSymbol] = useState(holdings[0]?.symbol || 'BTC');
   const [amount, setAmount] = useState('0.5');
   const [recipient, setRecipient] = useState('0x82A4...31F9');
+  const [assetQuery, setAssetQuery] = useState('');
+  const [btnError, setBtnError] = useState(false);
+  const [btnErrorText, setBtnErrorText] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
   const lastModeRef = useRef(mode);
 
@@ -1722,11 +1872,25 @@ export const SendBuyModal: React.FC<SendBuyModalProps> = ({
     return [...holdings, ...extras];
   }, [holdings]);
 
+  const filteredAssets = React.useMemo(() => {
+    const q = assetQuery.trim().toLowerCase();
+    if (!q) return tradeableAssets;
+    return tradeableAssets.filter(
+      (a) =>
+        a.symbol.toLowerCase().includes(q) ||
+        a.name.toLowerCase().includes(q) ||
+        a.network.toLowerCase().includes(q)
+    );
+  }, [tradeableAssets, assetQuery]);
+
   useEffect(() => {
     if (open && (!wasOpenRef.current || lastModeRef.current !== mode)) {
       const firstSym = holdings[0]?.symbol || CRYPTO_TEMPLATES[0]?.symbol || 'BTC';
       setSymbol(firstSym);
       setAmount(mode === 'buy' ? '1.0' : '0.25');
+      setAssetQuery('');
+      setBtnError(false);
+      setBtnErrorText(null);
     }
     wasOpenRef.current = open;
     lastModeRef.current = mode;
@@ -1740,6 +1904,24 @@ export const SendBuyModal: React.FC<SendBuyModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const exceedsBalance =
+      (mode === 'send' || mode === 'sell') &&
+      activeToken &&
+      parsedAmount > activeToken.balance + 1e-9;
+
+    if (parsedAmount <= 0 || exceedsBalance) {
+      setBtnError(true);
+      setBtnErrorText(
+        parsedAmount <= 0
+          ? 'Enter an amount above 0'
+          : `Insufficient ${activeToken?.symbol || symbol} balance`
+      );
+      setTimeout(() => {
+        setBtnError(false);
+      }, 1500);
+      return;
+    }
+
     const label =
       mode === 'buy'
         ? 'Apple Pay · Instant'
@@ -1768,8 +1950,29 @@ export const SendBuyModal: React.FC<SendBuyModalProps> = ({
             )}
           </div>
 
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={assetQuery}
+              onChange={(e) => setAssetQuery(e.target.value)}
+              placeholder="Search any coin, PayPal, CBDC, stock..."
+              className="w-full h-9 pl-8 pr-8 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            {assetQuery && (
+              <button
+                type="button"
+                onClick={() => setAssetQuery('')}
+                aria-label="Clear asset search"
+                className="w-6 h-6 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-600 absolute right-1.5 top-1/2 -translate-y-1/2"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-            {tradeableAssets.map((asset) => {
+            {filteredAssets.map((asset) => {
               const selected =
                 asset.symbol.toUpperCase() === (activeToken?.symbol || symbol).toUpperCase();
               return (
@@ -1828,9 +2031,16 @@ export const SendBuyModal: React.FC<SendBuyModalProps> = ({
             type="number"
             step="any"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="w-full h-12 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-lg font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
-            required
+            onChange={(e) => {
+              setAmount(e.target.value);
+              setBtnError(false);
+              setBtnErrorText(null);
+            }}
+            className={`w-full h-12 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border text-lg font-mono tabular-nums focus:outline-none focus:ring-2 ${
+              btnError
+                ? 'border-rose-500 focus:ring-rose-500'
+                : 'border-slate-200 dark:border-slate-700 focus:ring-blue-500'
+            }`}
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
             ≈ {formatUsd(usdTotal)}
@@ -1848,13 +2058,15 @@ export const SendBuyModal: React.FC<SendBuyModalProps> = ({
                 <button
                   key={chip.label}
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     setAmount(
                       chip.pct === 1
                         ? String(activeToken.balance)
                         : String(Number((activeToken.balance * chip.pct).toFixed(6)))
-                    )
-                  }
+                    );
+                    setBtnError(false);
+                    setBtnErrorText(null);
+                  }}
                   className="h-9 rounded-lg bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold transition-colors"
                 >
                   {chip.label}
@@ -1878,20 +2090,33 @@ export const SendBuyModal: React.FC<SendBuyModalProps> = ({
           </div>
         )}
 
-        <button
+        {/* Plasma Button Color-Error State (plasma-button-color-error-animation) */}
+        <motion.button
           type="submit"
-          className={`w-full h-12 rounded-xl text-white font-semibold text-sm transition-colors ${
-            mode === 'sell'
-              ? 'bg-rose-600 hover:bg-rose-500'
-              : 'bg-blue-600 hover:bg-blue-500'
+          whileTap={{ scale: 0.97 }}
+          animate={btnError ? { x: [0, -9, 9, -6, 6, -3, 3, 0] } : { x: 0 }}
+          transition={{ duration: 0.36, ease: 'easeOut' }}
+          className={`w-full h-12 rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition-all duration-300 ${
+            btnError
+              ? 'bg-gradient-to-r from-rose-600 via-red-600 to-orange-600 shadow-rose-600/30'
+              : mode === 'sell'
+              ? 'bg-gradient-to-r from-rose-600 to-pink-600 hover:opacity-95 shadow-rose-600/20'
+              : 'bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:opacity-95 shadow-indigo-600/20'
           }`}
         >
-          {mode === 'buy'
-            ? `Buy ${formatTokenAmount(parsedAmount)} ${activeToken?.symbol || symbol}`
-            : mode === 'sell'
-            ? `Sell ${formatTokenAmount(parsedAmount)} ${activeToken?.symbol || symbol}`
-            : `Send ${formatTokenAmount(parsedAmount)} ${activeToken?.symbol || symbol}`}
-        </button>
+          {btnError ? (
+            <>
+              <AlertCircle className="w-4 h-4" />
+              <span>{btnErrorText || 'Invalid order'}</span>
+            </>
+          ) : mode === 'buy' ? (
+            `Buy ${formatTokenAmount(parsedAmount)} ${activeToken?.symbol || symbol}`
+          ) : mode === 'sell' ? (
+            `Sell ${formatTokenAmount(parsedAmount)} ${activeToken?.symbol || symbol}`
+          ) : (
+            `Send ${formatTokenAmount(parsedAmount)} ${activeToken?.symbol || symbol}`
+          )}
+        </motion.button>
       </form>
     </BottomSheet>
   );

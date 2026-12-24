@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, ArrowUpRight, ArrowDownRight, Plus } from 'lucide-react';
+import { Search, ArrowUpRight, ArrowDownRight, Plus, X } from 'lucide-react';
 import { TokenHolding } from '../types/crypto';
 import { UI_THEMES, UiThemeConfig } from '../data/uiThemes';
 import {
@@ -33,7 +33,33 @@ const MEMECOIN_SYMBOLS = [
   'SPX',
   'FARTCOIN',
   'PENGU',
+  'MOG',
+  'TURBO',
+  'BOME',
+  'MEW',
+  'PNUT',
+  'TRUMP',
+  'NEIRO',
+  'GOAT',
+  'TOSHI',
+  'GIGA',
+  'BABYDOGE',
 ];
+
+type MarketFilter =
+  | 'all'
+  | 'layer1'
+  | 'layer2'
+  | 'defi'
+  | 'stable'
+  | 'emoney'
+  | 'ai'
+  | 'privacy'
+  | 'gaming'
+  | 'memecoins'
+  | 'stock'
+  | 'gainers'
+  | 'losers';
 
 export const MarketsView: React.FC<MarketsViewProps> = ({
   holdings,
@@ -42,19 +68,21 @@ export const MarketsView: React.FC<MarketsViewProps> = ({
   uiTheme = UI_THEMES.candles,
 }) => {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<
-    'all' | 'layer1' | 'defi' | 'memecoins' | 'gainers' | 'losers'
-  >('all');
+  const [filter, setFilter] = useState<MarketFilter>('all');
 
   const matchesFilter = (t: {
     symbol: string;
     name: string;
+    network?: string;
     change24hPct: number;
     category?: TokenHolding['category'];
   }) => {
+    const q = query.trim().toLowerCase();
     const matchQuery =
-      t.name.toLowerCase().includes(query.toLowerCase()) ||
-      t.symbol.toLowerCase().includes(query.toLowerCase());
+      !q ||
+      t.name.toLowerCase().includes(q) ||
+      t.symbol.toLowerCase().includes(q) ||
+      (t.network || '').toLowerCase().includes(q);
     if (!matchQuery) return false;
     if (filter === 'memecoins') {
       return (
@@ -63,7 +91,14 @@ export const MarketsView: React.FC<MarketsViewProps> = ({
       );
     }
     if (filter === 'layer1') return t.category === 'layer1';
+    if (filter === 'layer2') return t.category === 'layer2';
     if (filter === 'defi') return t.category === 'defi';
+    if (filter === 'stable') return t.category === 'stable';
+    if (filter === 'emoney') return t.category === 'emoney';
+    if (filter === 'ai') return t.category === 'ai';
+    if (filter === 'privacy') return t.category === 'privacy';
+    if (filter === 'gaming') return t.category === 'gaming';
+    if (filter === 'stock') return t.category === 'stock';
     if (filter === 'gainers') return t.change24hPct >= 0;
     if (filter === 'losers') return t.change24hPct < 0;
     return true;
@@ -116,9 +151,19 @@ export const MarketsView: React.FC<MarketsViewProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search tokens (BTC, XRP, SUI, TAO, PEPE...)"
-            className={`w-full h-11 pl-10 pr-4 ${uiTheme.itemRadius} ${uiTheme.cardBg} text-sm focus:outline-none focus:ring-2 focus:ring-blue-500`}
+            placeholder="Search 150+ online money (BTC, PayPal, e-CNY, XMR, Robux...)"
+            className={`w-full h-11 pl-10 pr-9 ${uiTheme.itemRadius} ${uiTheme.cardBg} text-sm focus:outline-none focus:ring-2 focus:ring-blue-500`}
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="w-7 h-7 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 absolute right-2 top-1/2 -translate-y-1/2"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -129,8 +174,15 @@ export const MarketsView: React.FC<MarketsViewProps> = ({
           [
             { id: 'all', label: 'All' },
             { id: 'layer1', label: 'Layer 1' },
+            { id: 'layer2', label: 'Layer 2' },
             { id: 'defi', label: 'DeFi' },
-            { id: 'memecoins', label: 'Memecoins' },
+            { id: 'stable', label: 'Stables' },
+            { id: 'emoney', label: 'E-Money' },
+            { id: 'ai', label: 'AI' },
+            { id: 'privacy', label: 'Privacy' },
+            { id: 'gaming', label: 'Gaming' },
+            { id: 'memecoins', label: 'Memes' },
+            { id: 'stock', label: 'Stocks' },
             { id: 'gainers', label: 'Gainers' },
             { id: 'losers', label: 'Decliners' },
           ] as const
@@ -139,7 +191,7 @@ export const MarketsView: React.FC<MarketsViewProps> = ({
             key={tab.id}
             type="button"
             onClick={() => setFilter(tab.id)}
-            className={`flex-1 min-h-[36px] px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`min-h-[36px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               filter === tab.id
                 ? `${uiTheme.activeTimeframeBg} shadow-sm`
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -175,7 +227,7 @@ export const MarketsView: React.FC<MarketsViewProps> = ({
                   <TokenIcon symbol={token.symbol} color={token.color} size={38} />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold truncate">{token.name}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                       {token.symbol} · {token.network}
                     </p>
                   </div>
@@ -212,7 +264,7 @@ export const MarketsView: React.FC<MarketsViewProps> = ({
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between px-1">
             <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              More Crypto Assets
+              All Online Money & Crypto Assets
             </h3>
             <span className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
               {discoverable.length} available
@@ -237,7 +289,7 @@ export const MarketsView: React.FC<MarketsViewProps> = ({
                     <TokenIcon symbol={item.symbol} color={item.color} size={38} />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate">{item.name}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                         {item.symbol} · {item.network}
                       </p>
                     </div>

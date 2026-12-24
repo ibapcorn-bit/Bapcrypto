@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -79,7 +80,13 @@ import { BottomSheet } from './components/BottomSheet';
 import { PriceAlertsModal } from './components/PriceAlertsModal';
 import { QuickSellModal } from './components/QuickSellModal';
 import { RichGoalsModal } from './components/RichGoalsModal';
+import {
+  CardActivationModal,
+  DEFAULT_VIRTUAL_CARD,
+} from './components/CardActivationModal';
 import { BiometricLockScreen } from './components/BiometricLockScreen';
+import { AnimatedBalance } from './components/AnimatedBalance';
+import { TransactionDetailSheet } from './components/TransactionDetailSheet';
 import {
   OfflineIndicator,
   PWAInstallButton,
@@ -245,6 +252,15 @@ export default function App() {
     open: boolean;
     tx: CryptoTransaction | null;
   }>({ open: false, tx: null });
+  const [txDetailState, setTxDetailState] = useState<{
+    open: boolean;
+    tx: CryptoTransaction | null;
+  }>({ open: false, tx: null });
+  const [depositPulse, setDepositPulse] = useState<{
+    id: number;
+    amountUsd: number;
+    symbol: string;
+  } | null>(null);
   const [receiveState, setReceiveState] = useState<{
     open: boolean;
     scannerDirect: boolean;
@@ -255,6 +271,7 @@ export default function App() {
   }>({ open: false, mode: 'buy' });
   const [quickSellOpen, setQuickSellOpen] = useState(false);
   const [richGoalsOpen, setRichGoalsOpen] = useState(false);
+  const [cardModalOpen, setCardModalOpen] = useState(false);
   const [alertsModalState, setAlertsModalState] = useState<{
     open: boolean;
     initialSymbol: string | null;
@@ -379,7 +396,14 @@ export default function App() {
 
       setState((prev) => {
         const nextHoldings = prev.holdings.map((h) => {
-          if (h.symbol === 'USDC' || h.symbol === 'USDT') return h;
+          if (
+            h.symbol === 'USDC' ||
+            h.symbol === 'USDT' ||
+            h.category === 'stable' ||
+            h.category === 'emoney'
+          ) {
+            return h;
+          }
           const coinSwing =
             marketImpulse * 0.65 + (Math.random() - 0.5) * 0.032;
           const jitter = Math.max(0.25, 1 + coinSwing);
@@ -782,18 +806,33 @@ export default function App() {
     from: string
   ) => {
     if (amount <= 0) return;
+    const matched = state.holdings.find((h) => h.symbol === symbol);
+    const estUsd = amount * (matched?.priceUsd || 1);
+
     setState((prev) => {
       const target = prev.holdings.find((h) => h.symbol === symbol);
       const price = target?.priceUsd || 1;
+      const depositUsd = amount * price;
       const nextHoldings = prev.holdings.map((h) =>
         h.symbol === symbol ? { ...h, balance: h.balance + amount } : h
       );
+      const nextProfile = prev.profile.useManualTotal
+        ? {
+            ...prev.profile,
+            manualTotalBalance: Number(
+              (prev.profile.manualTotalBalance + depositUsd).toFixed(2)
+            ),
+            manualChangeUsd: Number(
+              (prev.profile.manualChangeUsd + depositUsd).toFixed(2)
+            ),
+          }
+        : prev.profile;
       const newTx: CryptoTransaction = {
         id: `tx-${Date.now()}`,
         type: 'receive',
         symbol,
         amount,
-        usdValue: amount * price,
+        usdValue: depositUsd,
         counterparty: from,
         timestampLabel: 'Just now',
         status: 'Confirmed',
@@ -801,10 +840,18 @@ export default function App() {
       };
       return {
         ...prev,
+        profile: nextProfile,
         holdings: nextHoldings,
         transactions: [newTx, ...prev.transactions],
       };
     });
+
+    const pulseId = Date.now();
+    setDepositPulse({ id: pulseId, amountUsd: estUsd, symbol });
+    setTimeout(() => {
+      setDepositPulse((curr) => (curr?.id === pulseId ? null : curr));
+    }, 2400);
+
     showToast(`Received +${formatTokenAmount(amount)} ${symbol}`);
   };
 
@@ -1034,7 +1081,8 @@ export default function App() {
     setState((prev) => {
       const fromToken = prev.holdings.find((h) => h.symbol === fromSymbol);
       const usdVal = fromAmount * (fromToken?.priceUsd || 0);
-      const nextHoldings = prev.holdings.map((h) => {
+      const hasToToken = prev.holdings.some((h) => h.symbol === toSymbol);
+      let nextHoldings = prev.holdings.map((h) => {
         if (h.symbol === fromSymbol && h.symbol === toSymbol) {
           return { ...h, balance: Math.max(0, h.balance - fromAmount + toAmount) };
         }
@@ -1046,6 +1094,31 @@ export default function App() {
         }
         return h;
       });
+      if (!hasToToken) {
+        const tpl = CRYPTO_TEMPLATES.find(
+          (t) => t.symbol.toUpperCase() === toSymbol.toUpperCase()
+        );
+        if (tpl) {
+          const seed = tpl.symbol.charCodeAt(0) || 1;
+          const hist = buildPriceHistory(tpl.priceUsd, tpl.change24hPct, 8, seed);
+          nextHoldings = [
+            ...nextHoldings,
+            {
+              id: `${tpl.symbol.toLowerCase()}-${Date.now()}`,
+              symbol: tpl.symbol,
+              name: tpl.name,
+              network: tpl.network,
+              balance: toAmount,
+              priceUsd: tpl.priceUsd,
+              change24hPct: tpl.change24hPct,
+              color: tpl.color,
+              category: tpl.category,
+              priceHistory: hist,
+              sparkline: sparklineFromHistory(hist, tpl.priceUsd),
+            },
+          ];
+        }
+      }
       const newTx: CryptoTransaction = {
         id: `tx-${Date.now()}`,
         type: 'swap',
@@ -1124,6 +1197,15 @@ export default function App() {
             className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
           >
             {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-500" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCardModalOpen(true)}
+            aria-label="Virtual Card"
+            title="Virtual Card"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-fuchsia-500 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
+          >
+            <CreditCard className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -1233,9 +1315,9 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Balance Headline (Invisibly tap-to-edit) */}
+              {/* Balance Headline (Invisibly tap-to-edit + 60fps Deposit Count-Up) */}
               <div>
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <button
                     type="button"
                     onClick={() => setWalletModalOpen(true)}
@@ -1244,11 +1326,32 @@ export default function App() {
                     <p
                       className={`text-[34px] sm:text-[40px] ${uiTheme.balanceFont} leading-none tabular-nums`}
                     >
-                      {state.profile.hideBalances
-                        ? '••••••••'
-                        : formatUsd(displayedBalance)}
+                      {state.profile.hideBalances ? (
+                        '••••••••'
+                      ) : (
+                        <AnimatedBalance
+                          value={displayedBalance}
+                          instant={Boolean(hoverPoint)}
+                          depositKey={depositPulse?.id}
+                        />
+                      )}
                     </p>
                   </button>
+
+                  <AnimatePresence>
+                    {depositPulse && !state.profile.hideBalances && (
+                      <motion.span
+                        key={depositPulse.id}
+                        initial={{ opacity: 0, y: 10, scale: 0.9 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -10, scale: 0.94 }}
+                        transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+                        className="px-2.5 py-1 rounded-full bg-gradient-to-r from-emerald-500/20 via-teal-500/20 to-cyan-500/20 border border-emerald-500/40 text-emerald-500 text-xs font-bold tabular-nums"
+                      >
+                        +{formatUsd(depositPulse.amountUsd)} received
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </div>
 
                 <div className="mt-2 flex items-center gap-2 text-sm font-medium tabular-nums">
@@ -1397,6 +1500,66 @@ export default function App() {
               })}
             </section>
 
+            {/* Vaultx Plasma Card Banner */}
+            {(() => {
+              const card = state.profile.virtualCard || DEFAULT_VIRTUAL_CARD;
+              const last4 = card.cardNumber.slice(-4);
+              const skinBadgeBg =
+                card.skin === 'platinum'
+                  ? 'from-slate-500 via-slate-400 to-slate-300'
+                  : card.skin === 'obsidian'
+                  ? 'from-slate-800 via-slate-700 to-slate-600'
+                  : card.skin === 'emerald'
+                  ? 'from-emerald-600 via-teal-500 to-cyan-500'
+                  : card.skin === 'gold'
+                  ? 'from-amber-600 via-orange-500 to-yellow-500'
+                  : 'from-indigo-600 via-violet-600 to-fuchsia-600';
+              return (
+                <button
+                  type="button"
+                  onClick={() => setCardModalOpen(true)}
+                  className={`w-full p-3.5 ${uiTheme.cardRadius} ${uiTheme.cardBg} ${uiTheme.rowHover} active:scale-[0.99] flex items-center justify-between gap-3 text-left transition-all`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-12 h-8 rounded-lg bg-gradient-to-br ${skinBadgeBg} flex items-center justify-center text-white shadow-md shrink-0`}
+                    >
+                      <CreditCard className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold truncate">
+                        {card.activated
+                          ? `Vaultx Card •••• ${last4}`
+                          : 'Vaultx Plasma Card'}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {card.activated
+                          ? card.frozen
+                            ? 'Card frozen · Tap to manage'
+                            : 'Active · Tap to reveal, flip or change PIN'
+                          : 'Inactive · Tap to activate & set 4-digit PIN'}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 ${
+                      card.activated
+                        ? card.frozen
+                          ? 'bg-sky-500/15 text-sky-500'
+                          : 'bg-emerald-500/15 text-emerald-500'
+                        : 'bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 text-white'
+                    }`}
+                  >
+                    {card.activated
+                      ? card.frozen
+                        ? 'Frozen'
+                        : 'Active'
+                      : 'Activate'}
+                  </span>
+                </button>
+              );
+            })()}
+
             {/* Holdings List */}
             <section className="space-y-2.5">
               <div className="flex items-center justify-between px-1">
@@ -1494,7 +1657,7 @@ export default function App() {
             transactions={state.transactions}
             holdings={state.holdings}
             stealthMode={true}
-            onEditTx={(tx) => setTxModalState({ open: true, tx })}
+            onEditTx={(tx) => setTxDetailState({ open: true, tx })}
             onAddTx={() => setTxModalState({ open: true, tx: null })}
             onTriggerMarketHype={() => triggerDailyMarketHype.current(false)}
             uiTheme={uiTheme}
@@ -1634,6 +1797,15 @@ export default function App() {
               <Moon className="w-4 h-4 text-indigo-500" />
             )}
             <span className="hidden xl:inline">{isDark ? 'Light' : 'Dark'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCardModalOpen(true)}
+            aria-label="Virtual Card"
+            title="Virtual Card"
+            className="w-10 h-10 rounded-xl text-fuchsia-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
+          >
+            <CreditCard className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -1798,7 +1970,7 @@ export default function App() {
                 transactions={state.transactions}
                 holdings={state.holdings}
                 stealthMode={true}
-                onEditTx={(tx) => setTxModalState({ open: true, tx })}
+                onEditTx={(tx) => setTxDetailState({ open: true, tx })}
                 onAddTx={() => setTxModalState({ open: true, tx: null })}
                 onTriggerMarketHype={() => triggerDailyMarketHype.current(false)}
                 uiTheme={uiTheme}
@@ -2018,6 +2190,13 @@ export default function App() {
         }
       />
 
+      <TransactionDetailSheet
+        open={txDetailState.open}
+        tx={txDetailState.tx}
+        onClose={() => setTxDetailState({ open: false, tx: null })}
+        onEdit={(tx) => setTxModalState({ open: true, tx })}
+      />
+
       <TxEditModal
         open={txModalState.open}
         onClose={() => setTxModalState({ open: false, tx: null })}
@@ -2099,6 +2278,59 @@ export default function App() {
           setRichGoalsOpen(false);
           setRichBanner({ goal, currentBalance: headlineBalance });
         }}
+      />
+
+      <CardActivationModal
+        open={cardModalOpen}
+        onClose={() => setCardModalOpen(false)}
+        walletName={state.profile.name}
+        spendableBalance={headlineBalance}
+        card={state.profile.virtualCard || DEFAULT_VIRTUAL_CARD}
+        onUpdateCard={(virtualCard) => updateProfile({ virtualCard })}
+        onSpendWithCard={(amountUsd, merchant) => {
+          if (amountUsd <= 0) return;
+          setState((prev) => {
+            const stable = prev.holdings.find(
+              (h) => h.symbol === 'USDC' || h.symbol === 'USDT'
+            );
+            const fallback = stable || prev.holdings[0];
+            const tokenPrice = fallback?.priceUsd || 1;
+            const tokenAmount = tokenPrice > 0 ? amountUsd / tokenPrice : amountUsd;
+            const nextHoldings = prev.holdings.map((h) =>
+              fallback && h.id === fallback.id
+                ? { ...h, balance: Math.max(0, h.balance - tokenAmount) }
+                : h
+            );
+            const nextProfile = prev.profile.useManualTotal
+              ? {
+                  ...prev.profile,
+                  manualTotalBalance: Math.max(
+                    0,
+                    Number((prev.profile.manualTotalBalance - amountUsd).toFixed(2))
+                  ),
+                }
+              : prev.profile;
+            const newTx: CryptoTransaction = {
+              id: `tx-card-${Date.now()}`,
+              type: 'send',
+              symbol: fallback?.symbol || 'USD',
+              amount: Number(tokenAmount.toFixed(4)),
+              usdValue: amountUsd,
+              counterparty: `Vaultx Card · ${merchant}`,
+              timestampLabel: 'Just now',
+              status: 'Confirmed',
+              txHash: `card-${Math.random().toString(16).slice(2, 6)}`,
+            };
+            return {
+              ...prev,
+              profile: nextProfile,
+              holdings: nextHoldings,
+              transactions: [newTx, ...prev.transactions],
+            };
+          });
+          showToast(`Paid ${formatUsd(amountUsd)} at ${merchant}`);
+        }}
+        onShowToast={showToast}
       />
 
       <PriceAlertsModal

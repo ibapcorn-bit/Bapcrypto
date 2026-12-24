@@ -6,6 +6,8 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Pencil,
+  Search,
+  X,
 } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { PriceAlert, TokenHolding } from '../types/crypto';
@@ -42,6 +44,7 @@ export const PriceAlertsModal: React.FC<PriceAlertsModalProps> = ({
   const [condition, setCondition] = useState<'above' | 'below'>('above');
   const [targetPrice, setTargetPrice] = useState('');
   const [editingAlertId, setEditingAlertId] = useState<string | null>(null);
+  const [assetQuery, setAssetQuery] = useState('');
   const [notifPerm, setNotifPerm] = useState<string>(() =>
     typeof Notification !== 'undefined' ? Notification.permission : 'denied'
   );
@@ -71,6 +74,15 @@ export const PriceAlertsModal: React.FC<PriceAlertsModalProps> = ({
     ];
   }, [holdings]);
 
+  const filteredAssets = useMemo(() => {
+    const q = assetQuery.trim().toLowerCase();
+    if (!q) return allAssets;
+    return allAssets.filter(
+      (a) =>
+        a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)
+    );
+  }, [allAssets, assetQuery]);
+
   const selectedToken =
     allAssets.find((h) => h.symbol.toUpperCase() === symbol.toUpperCase()) ||
     allAssets[0];
@@ -78,6 +90,7 @@ export const PriceAlertsModal: React.FC<PriceAlertsModalProps> = ({
   useEffect(() => {
     if (open && (!wasOpenRef.current || lastInitialRef.current !== initialSymbol)) {
       setEditingAlertId(null);
+      setAssetQuery('');
       const targetSym = initialSymbol || allAssets[0]?.symbol || 'BTC';
       setSymbol(targetSym);
       const token =
@@ -207,9 +220,30 @@ export const PriceAlertsModal: React.FC<PriceAlertsModalProps> = ({
             </div>
           )}
 
-          {/* Quick-Pick Crypto Strip */}
+          {/* Search & Quick-Pick Crypto Strip */}
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={assetQuery}
+              onChange={(e) => setAssetQuery(e.target.value)}
+              placeholder="Search coin or currency for alert..."
+              className="w-full h-9 pl-8 pr-8 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            {assetQuery && (
+              <button
+                type="button"
+                onClick={() => setAssetQuery('')}
+                aria-label="Clear alert asset search"
+                className="w-6 h-6 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-600 absolute right-1.5 top-1/2 -translate-y-1/2"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-            {allAssets.map((asset) => {
+            {filteredAssets.map((asset) => {
               const selected =
                 asset.symbol.toUpperCase() === (selectedToken?.symbol || symbol).toUpperCase();
               return (

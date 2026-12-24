@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowUpDown, ArrowRight } from 'lucide-react';
 import { TokenHolding } from '../types/crypto';
 import { UI_THEMES, UiThemeConfig } from '../data/uiThemes';
+import { CRYPTO_TEMPLATES } from '../data/presets';
 import { TokenIcon } from './TokenIcon';
 import { formatTokenAmount, formatUsd } from '../utils/format';
 
@@ -27,8 +28,30 @@ export const SwapView: React.FC<SwapViewProps> = ({
   const [customRate, setCustomRate] = useState<string>('');
   const [justSwapped, setJustSwapped] = useState(false);
 
+  const receiveAssets = React.useMemo(() => {
+    const seen = new Set(holdings.map((h) => h.symbol.toUpperCase()));
+    const extras = CRYPTO_TEMPLATES.filter(
+      (t) => !seen.has(t.symbol.toUpperCase())
+    ).map((t) => ({
+      id: `tpl-${t.symbol.toLowerCase()}`,
+      symbol: t.symbol,
+      name: t.name,
+      network: t.network,
+      balance: 0,
+      priceUsd: t.priceUsd,
+      change24hPct: t.change24hPct,
+      color: t.color,
+      sparkline: [],
+      category: t.category,
+    }));
+    return [...holdings, ...extras];
+  }, [holdings]);
+
   const fromToken = holdings.find((h) => h.symbol === fromSymbol) || holdings[0];
-  const toToken = holdings.find((h) => h.symbol === toSymbol) || holdings[1] || holdings[0];
+  const toToken =
+    receiveAssets.find((h) => h.symbol === toSymbol) ||
+    receiveAssets[1] ||
+    receiveAssets[0];
 
   const fromAmount = parseFloat(fromAmountStr) || 0;
   const naturalRate =
@@ -158,9 +181,9 @@ export const SwapView: React.FC<SwapViewProps> = ({
               className="h-10 pr-2 bg-transparent text-base font-bold focus:outline-none cursor-pointer"
               aria-label="Receive token"
             >
-              {holdings.map((h) => (
+              {receiveAssets.map((h) => (
                 <option key={h.id} value={h.symbol} className="bg-white dark:bg-[#12161F]">
-                  {h.symbol}
+                  {h.symbol} · {h.name}
                 </option>
               ))}
             </select>
